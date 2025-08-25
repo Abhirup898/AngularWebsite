@@ -1,0 +1,267 @@
+<div class="file-manager-container">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <h1 class="title">
+        <span class="icon">📁</span>
+        File Manager
+      </h1>
+      <div class="breadcrumb">
+        <span>Home</span>
+        <span class="separator">/</span>
+        <span>Documents</span>
+      </div>
+    </div>
+    
+    <div class="header-right">
+      <div class="selected-info" *ngIf="getSelectedCount() > 0">
+        <span class="selected-count">{{getSelectedCount()}} file(s) selected</span>
+        <button class="btn-clear" (click)="clearAllSelections()">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search and Controls Bar -->
+  <div class="controls-bar">
+    <div class="search-section">
+      <div class="search-container">
+        <span class="search-icon">🔍</span>
+        <input 
+          type="text" 
+          class="search-input" 
+          placeholder="Search files by name or type..."
+          [(ngModel)]="searchTerm"
+          (input)="onSearch()"
+        />
+        <button 
+          class="clear-search" 
+          *ngIf="searchTerm" 
+          (click)="clearSearch()"
+          title="Clear search"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+    
+    <div class="controls-right">
+      <div class="items-per-page">
+        <label>Show:</label>
+        <select [(ngModel)]="itemsPerPage" (change)="changeItemsPerPage(itemsPerPage)">
+          <option value="5">5</option>
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="50">50</option>
+        </select>
+      </div>
+      
+      <div class="view-toggle">
+        <button class="view-btn active" title="List View">☰</button>
+        <button class="view-btn" title="Grid View">⊞</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results Info -->
+  <div class="results-info">
+    <span class="results-text">
+      Showing {{(currentPage - 1) * itemsPerPage + 1}} - 
+      {{Math.min(currentPage * itemsPerPage, totalItems)}} 
+      of {{totalItems}} files
+    </span>
+    
+    <div class="sort-info" *ngIf="sortBy">
+      Sorted by {{sortBy}} 
+      <span class="sort-direction">{{sortDirection === 'asc' ? '↑' : '↓'}}</span>
+    </div>
+  </div>
+
+  <!-- File Table -->
+  <div class="table-container">
+    <table class="file-table">
+      <thead>
+        <tr>
+          <th class="checkbox-col">
+            <input 
+              type="checkbox" 
+              [checked]="isAllCurrentPageSelected()"
+              [indeterminate]="getSelectedCount() > 0 && !isAllCurrentPageSelected()"
+              (change)="selectAllOnCurrentPage()"
+            />
+          </th>
+          <th class="sortable" (click)="sort('name')" [class.active]="sortBy === 'name'">
+            <span class="header-content">
+              <span class="icon">📄</span>
+              Name
+              <span class="sort-indicator" *ngIf="sortBy === 'name'">
+                {{sortDirection === 'asc' ? '↑' : '↓'}}
+              </span>
+            </span>
+          </th>
+          <th class="sortable" (click)="sort('size')" [class.active]="sortBy === 'size'">
+            <span class="header-content">
+              Size
+              <span class="sort-indicator" *ngIf="sortBy === 'size'">
+                {{sortDirection === 'asc' ? '↑' : '↓'}}
+              </span>
+            </span>
+          </th>
+          <th class="sortable" (click)="sort('type')" [class.active]="sortBy === 'type'">
+            <span class="header-content">
+              Type
+              <span class="sort-indicator" *ngIf="sortBy === 'type'">
+                {{sortDirection === 'asc' ? '↑' : '↓'}}
+              </span>
+            </span>
+          </th>
+          <th class="sortable" (click)="sort('lastModified')" [class.active]="sortBy === 'lastModified'">
+            <span class="header-content">
+              Last Modified
+              <span class="sort-indicator" *ngIf="sortBy === 'lastModified'">
+                {{sortDirection === 'asc' ? '↑' : '↓'}}
+              </span>
+            </span>
+          </th>
+          <th class="actions-col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr 
+          *ngFor="let file of getCurrentPageItems()" 
+          class="file-row"
+          [class.selected]="selectedFiles.has(file.id)"
+        >
+          <td class="checkbox-col">
+            <input 
+              type="checkbox" 
+              [checked]="selectedFiles.has(file.id)"
+              (change)="toggleFileSelection(file.id)"
+            />
+          </td>
+          <td class="file-name">
+            <div class="file-info">
+              <span class="file-icon">{{file.icon}}</span>
+              <span class="name">{{file.name}}</span>
+            </div>
+          </td>
+          <td class="file-size">{{file.size}}</td>
+          <td class="file-type">
+            <span class="type-badge">{{file.type}}</span>
+          </td>
+          <td class="file-date">{{formatDate(file.lastModified)}}</td>
+          <td class="actions">
+            <div class="action-buttons">
+              <button class="action-btn" title="Download">⬇️</button>
+              <button class="action-btn" title="Share">🔗</button>
+              <button class="action-btn" title="More options">⋮</button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Empty State -->
+    <div class="empty-state" *ngIf="getCurrentPageItems().length === 0">
+      <div class="empty-icon">📭</div>
+      <h3>No files found</h3>
+      <p *ngIf="searchTerm">
+        No files match your search criteria. 
+        <button class="link-button" (click)="clearSearch()">Clear search</button> to see all files.
+      </p>
+      <p *ngIf="!searchTerm">Your file directory is empty.</p>
+    </div>
+  </div>
+
+  <!-- Pagination -->
+  <div class="pagination-container" *ngIf="totalPages > 1">
+    <div class="pagination-info">
+      <span>Page {{currentPage}} of {{totalPages}}</span>
+    </div>
+    
+    <div class="pagination">
+      <!-- First Page -->
+      <button 
+        class="page-btn first-last" 
+        (click)="goToFirstPage()" 
+        [disabled]="currentPage === 1"
+        title="First page"
+      >
+        ⟪
+      </button>
+      
+      <!-- Previous Page -->
+      <button 
+        class="page-btn prev-next" 
+        (click)="goToPreviousPage()" 
+        [disabled]="currentPage === 1"
+        title="Previous page"
+      >
+        ❮
+      </button>
+      
+      <!-- Page Numbers -->
+      <div class="page-numbers">
+        <button 
+          *ngFor="let page of pageNumbers" 
+          class="page-btn number"
+          [class.active]="page === currentPage"
+          (click)="goToPage(page)"
+        >
+          {{page}}
+        </button>
+      </div>
+      
+      <!-- Next Page -->
+      <button 
+        class="page-btn prev-next" 
+        (click)="goToNextPage()" 
+        [disabled]="currentPage === totalPages"
+        title="Next page"
+      >
+        ❯
+      </button>
+      
+      <!-- Last Page -->
+      <button 
+        class="page-btn first-last" 
+        (click)="goToLastPage()" 
+        [disabled]="currentPage === totalPages"
+        title="Last page"
+      >
+        ⟫
+      </button>
+    </div>
+    
+    <div class="pagination-jump">
+      <span>Go to page:</span>
+      <input 
+        type="number" 
+        class="page-input" 
+        [value]="currentPage"
+        (change)="goToPage(($any($event.target)).valueAsNumber)">
+
+
+        [min]="1" 
+        [max]="totalPages"
+      />
+    </div>
+  </div>
+
+  <!-- Footer Stats -->
+  <div class="footer-stats">
+    <div class="stats-left">
+      <span class="stat-item">
+        <strong>{{totalItems}}</strong> total files
+      </span>
+      <span class="stat-item">
+        <strong>{{totalPages}}</strong> pages
+      </span>
+    </div>
+    
+    <div class="stats-right">
+      <span class="stat-item" *ngIf="getSelectedCount() > 0">
+        <strong>{{getSelectedCount()}}</strong> selected
+      </span>
+    </div>
+  </div>
+</div>
